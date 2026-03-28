@@ -4,7 +4,9 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-
+from selenium.webdriver.remote.webelement import WebElement
+import re
+from icecream import ic
 
 class Crawler:
     def __init__(self, filename: str):
@@ -32,25 +34,48 @@ class Crawler:
         self._driver.get(url=self._urls[year_key])
         print("Searching page 1...")
 
-        while not found_image and self._start_at < 90:
+        while not found_image and self._start_at <= 90:
             try:
 
-                forum_page = self._wait.until(EC.presence_of_element_located((By.LINK_TEXT, selector)))
+                forum_pages = self._wait.until(EC.presence_of_all_elements_located((By.CSS_SELECTOR, 'a.topictitle')))
+
 
                 self._driver.execute_script("window.stop();")
 
-                forum_page.click()
+                forum_page: WebElement | None = None
 
-                forum_page = self._wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'postbody')))
+                for i in forum_pages:
+                    if re.search(selector, i.text):
+                        forum_page = i
+                        break
+                    else:
+                        forum_page = None
 
-                lineup_image = forum_page.find_elements(By.TAG_NAME, 'img')
 
-                ppc.copy(lineup_image[2].get_attribute('src'))
-                print(f'Copied {lineup_image[2].get_attribute('src')}')
+                if forum_page:
+                    forum_page.click()
+
+                    self._wait.until(EC.presence_of_element_located((By.CLASS_NAME, 'postbody')))
+
+                    lineup_images = self._wait.until(EC.presence_of_all_elements_located((By.TAG_NAME, 'img')))
+
+                    for i in lineup_images:
+                        try:
+                            lineup: str | None = re.search('/formations/', i.get_attribute('src')).string
+                            break
+                        except AttributeError:
+                            lineup = None
+                            continue
+
+                    if not lineup:
+                        lineup = lineup_images[5].get_attribute('src')
+
+                ppc.copy(lineup)
+                print(f'Copied {lineup}')
 
                 found_image = True
 
-            except Exception:
+            except UnboundLocalError:
                 self._start_at += 30
                 print(f"Didn't find image, searching page {self._start_at % 29 + 1}...")
                 self._driver.get(f'{self._urls[year_key]}&start={self._start_at}')
@@ -68,7 +93,7 @@ class Crawler:
 def main() -> None:
     c: Crawler = Crawler("forums.pkl")
 
-    c.find_image(country="Japan", year="2002")
+    c.find_image(country="Uruguay", year="1950")
 
 
 if __name__ == '__main__':
